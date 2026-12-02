@@ -314,6 +314,25 @@
 </div>
 
 <script>
+  /* ---------- CONFIG: заполни свои значения ----------
+     1. Создай бота у @BotFather -> /newbot -> получишь токен вида 123456:ABC-...
+     2. Напиши своему боту любое сообщение в Telegram (кнопка Start)
+     3. Узнай свой chat_id у @userinfobot
+     4. Вставь оба значения ниже и закоммить.
+     Пока поля пустые — форма работает в демо-режиме (заявка только сохраняется локально). */
+  const TELEGRAM_TOKEN = "";
+  const TELEGRAM_CHAT_ID = "";
+
+  async function sendToTelegram(text) {
+    if (!TELEGRAM_TOKEN || !TELEGRAM_CHAT_ID) return { demo: true };
+    const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text, parse_mode: 'HTML' })
+    });
+    return res.json();
+  }
+
   /* ---------- Reveal on scroll ---------- */
   const io = new IntersectionObserver(entries => {
     entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); io.unobserve(e.target); } });
@@ -330,9 +349,10 @@
     e.target.classList.add('active');
     pickedTime = e.target.dataset.t;
   });
-  document.getElementById('book-form').addEventListener('submit', e => {
+  document.getElementById('book-form').addEventListener('submit', async e => {
     e.preventDefault();
     const msg = document.getElementById('form-msg');
+    const btn = e.target.querySelector('button[type=submit]');
     msg.style.display = 'block';
     if (!pickedTime) {
       msg.classList.add('error');
@@ -341,13 +361,40 @@
     }
     msg.classList.remove('error');
     const name = document.getElementById('f-name').value;
+    const phone = document.getElementById('f-phone').value;
     const service = document.getElementById('f-service').value.split(' — ')[0];
     const date = new Date(dateInput.value + 'T00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-    msg.textContent = `✅ Готово, ${name}! Вы записаны на «${service}» — ${date} в ${pickedTime}. Подтверждение придёт по SMS.`;
-    const booking = { service, date, time: pickedTime, name, phone: document.getElementById('f-phone').value, at: new Date().toISOString() };
+
+    btn.disabled = true;
+    btn.textContent = 'Отправляем...';
+
+    const tgText = `<b>💈 Новая заявка — BRITVA</b>\n\n` +
+      `<b>Клиент:</b> ${name}\n` +
+      `<b>Телефон:</b> ${phone}\n` +
+      `<b>Услуга:</b> ${service}\n` +
+      `<b>Когда:</b> ${date}, ${pickedTime}`;
+
+    const booking = { service, date, time: pickedTime, name, phone, at: new Date().toISOString() };
     const all = JSON.parse(localStorage.getItem('britva_bookings') || '[]');
     all.push(booking);
     localStorage.setItem('britva_bookings', JSON.stringify(all));
+
+    try {
+      const result = await sendToTelegram(tgText);
+      if (result.demo) {
+        msg.textContent = `✅ Готово, ${name}! Вы записаны на «${service}» — ${date} в ${pickedTime}. (Демо-режим: заявка сохранена локально. Подключи Telegram-бота в настройках скрипта, чтобы получать заявки.)`;
+      } else if (result.ok) {
+        msg.textContent = `✅ Готово, ${name}! Вы записаны на «${service}» — ${date} в ${pickedTime}. Заявка уже у администратора — перезвоним для подтверждения.`;
+      } else {
+        throw new Error(result.description || 'Telegram error');
+      }
+    } catch (err) {
+      msg.classList.add('error');
+      msg.textContent = '⚠️ Заявка сохранена, но не отправлена. Позвоните нам: +7 (999) 000-00-00.';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Записаться';
+    }
   });
 
   /* ---------- Chat bot ---------- */
